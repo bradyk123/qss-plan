@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QSS ‚Äî Claude Code Implementation Plan</title>
+<style>
+  :root {
+    --ground: #F5F7F6;
+    --surface: #FFFFFF;
+    --surface-2: #EEF2F1;
+    --ink: #16202A;
+    --ink-soft: #3F5563;
+    --muted: #6C7F8B;
+    --line: #E0E6E4;
+    --line-strong: #CBD5D1;
+    --primary: #1B5A79;
+    --primary-soft: #E7F0F4;
+    --accent: #0C9268;
+    --accent-soft: #E1F2EB;
+    --signal: #B4770F;
+    --signal-soft: #F8EDD7;
+    --radius: 10px;
+    --font-display: "Helvetica Neue", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    --font-body: "Helvetica Neue", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ground: #0D141A;
+      --surface: #151E26;
+      --surface-2: #1C2831;
+      --ink: #E8EFF2;
+      --ink-soft: #AEBEC8;
+      --muted: #7C909C;
+      --line: #26333C;
+      --line-strong: #33444F;
+      --primary: #5AAACB;
+      --primary-soft: #14303F;
+      --accent: #34C596;
+      --accent-soft: #10302A;
+      --signal: #E2A64C;
+      --signal-soft: #33280F;
+    }
+  }
+  :root[data-theme="light"] {
+    --ground: #F5F7F6; --surface: #FFFFFF; --surface-2: #EEF2F1;
+    --ink: #16202A; --ink-soft: #3F5563; --muted: #6C7F8B;
+    --line: #E0E6E4; --line-strong: #CBD5D1;
+    --primary: #1B5A79; --primary-soft: #E7F0F4;
+    --accent: #0C9268; --accent-soft: #E1F2EB;
+    --signal: #B4770F; --signal-soft: #F8EDD7;
+  }
+  :root[data-theme="dark"] {
+    --ground: #0D141A; --surface: #151E26; --surface-2: #1C2831;
+    --ink: #E8EFF2; --ink-soft: #AEBEC8; --muted: #7C909C;
+    --line: #26333C; --line-strong: #33444F;
+    --primary: #5AAACB; --primary-soft: #14303F;
+    --accent: #34C596; --accent-soft: #10302A;
+    --signal: #E2A64C; --signal-soft: #33280F;
+  }
+
+  * { box-sizing: border-box; }
+  .page {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-body);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    padding: 0 20px 80px;
+  }
+  .wrap { max-width: 900px; margin: 0 auto; }
+
+  header.masthead {
+    padding: 44px 0 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brandline {
+    display: flex; align-items: center; gap: 12px;
+    margin-bottom: 26px;
+  }
+  .mark {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; border-radius: 9px;
+    background: var(--primary); color: #fff;
+    font-family: var(--font-display); font-weight: 700;
+    font-size: 17px; letter-spacing: 0.5px; flex-shrink: 0;
+  }
+  .brandtext { display: flex; flex-direction: column; line-height: 1.25; }
+  .brandtext .co { font-weight: 600; font-size: 14px; letter-spacing: 0.2px; }
+  .brandtext .tag { font-size: 12px; color: var(--muted); font-style: italic; }
+
+  h1.doctitle {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(26px, 4.4vw, 38px);
+    line-height: 1.12;
+    letter-spacing: -0.5px;
+    text-wrap: balance;
+    margin: 0 0 14px;
+    max-width: 20ch;
+  }
+  .subhead {
+    font-size: 16px; color: var(--ink-soft); max-width: 62ch; margin: 0 0 22px;
+  }
+  .meta {
+    display: flex; flex-wrap: wrap; gap: 8px 10px; font-size: 12.5px;
+  }
+  .meta .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface); border: 1px solid var(--line);
+    padding: 5px 11px; border-radius: 100px; color: var(--ink-soft);
+  }
+  .meta .chip b { color: var(--ink); font-weight: 600; }
+
+  nav.tabs {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; flex-wrap: wrap; gap: 4px;
+    background: var(--ground);
+    padding: 12px 0;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  nav.tabs button {
+    font-family: var(--font-body);
+    font-size: 13.5px; font-weight: 500;
+    color: var(--ink-soft);
+    background: transparent;
+    border: 1px solid transparent;
+    padding: 8px 13px; border-radius: 8px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  nav.tabs button:hover { background: var(--surface-2); color: var(--ink); }
+  nav.tabs button[aria-selected="true"] {
+    background: var(--primary); color: #fff; border-color: var(--primary);
+  }
+  nav.tabs button .star { color: var(--signal); font-size: 12px; }
+  nav.tabs button[aria-selected="true"] .star { color: #FFD98A; }
+
+  .panel { display: none; padding: 26px 0 0; animation: fade .25s ease; }
+  .panel.active { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .panel { animation: none; } }
+
+  .eyebrow {
+    font-size: 11.5px; font-weight: 700; letter-spacing: 1.4px;
+    text-transform: uppercase; color: var(--accent);
+    display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+  }
+  .eyebrow.priority { color: var(--signal); }
+  .panel h2 {
+    font-family: var(--font-display); font-weight: 700;
+    font-size: clamp(22px, 3.4vw, 29px); line-height: 1.15;
+    letter-spacing: -0.4px; text-wrap: balance; margin: 0 0 10px;
+  }
+  .panel .lede {
+    font-size: 16.5px; color: var(--ink-soft); max-width: 64ch; margin: 0 0 22px;
+  }
+
+  .prio-banner {
+    display: flex; align-items: flex-start; gap: 12px;
+    background: var(--signal-soft); border: 1px solid var(--signal);
+    border-radius: var(--radius); padding: 13px 15px; margin: 0 0 22px;
+    font-size: 14px; color: var(--ink);
+  }
+  .prio-banner .pdot {
+    flex-shrink: 0; margin-top: 2px; width: 8px; height: 8px; border-radius: 50%;
+    background: var(--signal); box-shadow: 0 0 0 4px var(--signal-soft);
+  }
+  .prio-banner b { color: var(--signal); }
+
+  .toggle {
+    display: inline-flex; background: var(--surface-2);
+    border: 1px solid var(--line); border-radius: 100px; padding: 3px;
+    margin-bottom: 22px; gap: 2px;
+  }
+  .toggle button {
+    font-family: var(--font-body); font-size: 13px; font-weight: 500;
+    border: none; background: transparent; color: var(--ink-soft);
+    padding: 7px 16px; border-radius: 100px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; transition: all .15s;
+  }
+  .toggle button[aria-pressed="true"] {
+    background: var(--surface); color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0,0,0,.08);
+  }
+
+  .view { display: none; }
+  .view.active { display: block; }
+  .view p { margin: 0 0 15px; font-size: 15.5px; color: var(--ink); max-width: 66ch; }
+  .view p.note { color: var(--ink-soft); font-size: 14.5px; }
+  .view h3 {
+    font-family: var(--font-display); font-weight: 700; font-size: 16px;
+    letter-spacing: 0.1px; margin: 26px 0 12px;
+  }
+  .flag {
+    display: flex; gap: 11px; align-items: flex-start;
+    background: var(--accent-soft); border-left: 3px solid var(--accent);
+    padding: 12px 15px; border-radius: 0 8px 8px 0; margin: 0 0 18px;
+    font-size: 14.5px; color: var(--ink); max-width: 68ch;
+  }
+  .flag.warn { background: var(--signal-soft); border-left-color: var(--signal); }
+  .flag .ficon { font-weight: 700; flex-shrink: 0; }
+  .flag.warn .ficon { color: var(--signal); }
+  .flag .ficon.ok { color: var(--accent); }
+
+  .insight {
+    background: var(--primary-soft); border: 1px solid var(--primary);
+    border-radius: var(--radius); padding: 15px 17px; margin: 0 0 20px;
+    max-width: 68ch;
+  }
+  .insight .il {
+    font-size: 11px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase;
+    color: var(--primary); margin: 0 0 6px;
+  }
+  .insight p { margin: 0; font-size: 15px; color: var(--ink); }
+
+  ul.clean { list-style: none; padding: 0; margin: 0 0 18px; }
+  ul.clean li {
+    position: relative; padding: 8px 0 8px 26px; font-size: 15px;
+    border-bottom: 1px solid var(--line); max-width: 68ch;
+  }
+  ul.clean li:last-child { border-bottom: none; }
+  ul.clean li::before {
+    content: ""; position: absolute; left: 4px; top: 15px;
+    width: 7px; height: 7px; border-radius: 2px; background: var(--accent);
+  }
+  ul.clean.signal li::before { background: var(--signal); }
+  ul.clean li b { font-weight: 600; }
+
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0 0 18px; }
+  ol.steps li {
+    position: relative; counter-increment: s;
+    padding: 4px 0 16px 40px; font-size: 15px; max-width: 66ch;
+  }
+  ol.steps li::before {
+    content: counter(s); position: absolute; left: 0; top: 2px;
+    width: 26px; height: 26px; border-radius: 7px;
+    background: var(--primary-soft); color: var(--primary);
+    font-weight: 700; font-size: 13px;
+    display: flex; align-items: center; justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+  ol.steps li b { font-weight: 600; }
+
+  .leadcard {
+    background: var(--surface); border: 1px solid var(--line-strong);
+    border-radius: var(--radius); overflow: hidden; margin: 4px 0 22px;
+    max-width: 560px;
+  }
+  .leadcard .lc-top {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: var(--surface-2);
+    border-bottom: 1px solid var(--line); font-size: 11.5px;
+    color: var(--muted); letter-spacing: 0.5px; text-transform: uppercase;
+  }
+  .leadcard .lc-badge {
+    background: var(--signal-soft); color: var(--signal); font-weight: 700;
+    padding: 3px 9px; border-radius: 100px; letter-spacing: 0.3px;
+    text-transform: none; font-size: 11px;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .leadcard .lc-body { padding: 14px; font-family: var(--font-mono); font-size: 13px; }
+  .leadcard .lc-row { display: flex; padding: 4px 0; gap: 10px; }
+  .leadcard .lc-row .k { color: var(--muted); width: 74px; flex-shrink: 0; }
+  .leadcard .lc-row .v { color: var(--ink); font-weight: 500; }
+  .leadcard .lc-row .v.hl { color: var(--signal); }
+
+  .cardgrid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px; margin: 8px 0 10px;
+  }
+  .initcard {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 18px 18px 16px;
+    display: flex; flex-direction: column; gap: 8px;
+    text-align: left; cursor: pointer; font-family: var(--font-body);
+    transition: border-color .15s, transform .15s;
+  }
+  .initcard:hover { border-color: var(--primary); transform: translateY(-2px); }
+  .initcard.is-priority { border-color: var(--signal); }
+  .initcard .ic-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .initcard .ic-phase {
+    font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+    font-weight: 600; letter-spacing: 0.5px;
+  }
+  .initcard.is-priority .ic-phase { color: var(--signal); }
+  .initcard .ic-tag {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+    color: var(--signal); background: var(--signal-soft);
+    padding: 3px 8px; border-radius: 100px;
+  }
+  .initcard h4 {
+    font-family: var(--font-display); font-size: 16.5px; font-weight: 700;
+    margin: 0; letter-spacing: -0.2px; color: var(--ink);
+  }
+  .initcard p { margin: 0; font-size: 13.5px; color: var(--ink-soft); line-height: 1.5; }
+  .initcard .ic-go {
+    margin-top: auto; padding-top: 6px; font-size: 12.5px; font-weight: 600;
+    color: var(--primary); display: inline-flex; align-items: center; gap: 5px;
+  }
+
+  .phaseflow {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px; margin: 4px 0 26px;
+  }
+  .phase {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 15px 16px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .phase.p1 { border-color: var(--signal); background: var(--signal-soft); }
+  .phase .pnum {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted);
+  }
+  .phase.p1 .pnum { color: var(--signal); }
+  .phase .pttl { font-family: var(--font-display); font-weight: 700; font-size: 15.5px; color: var(--ink); }
+  .phase .psub { font-size: 12.5px; color: var(--ink-soft); }
+
+  .needgrid { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 20px; }
+  .need {
+    display: grid; grid-template-columns: 30px 1fr; gap: 14px;
+    padding: 16px 0; border-bottom: 1px solid var(--line); align-items: start;
+  }
+  .need:last-child { border-bottom: none; }
+  .need .nchk {
+    width: 26px; height: 26px; border-radius: 7px; margin-top: 1px;
+    border: 1.5px solid var(--primary); color: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; flex-shrink: 0;
+  }
+  .need .nlabel { font-family: var(--font-display); font-weight: 700; font-size: 16px; margin: 0 0 4px; }
+  .need .nwhy { font-size: 14.5px; color: var(--ink-soft); margin: 0; max-width: 66ch; }
+  .need.optional .nchk { border-color: var(--muted); color: var(--muted); }
+  .need .opt-tag {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase;
+    color: var(--muted); background: var(--surface-2); padding: 2px 7px;
+    border-radius: 100px; margin-left: 8px; vertical-align: middle;
+  }
+
+  footer.foot {
+    margin-top: 46px; padding-top: 22px; border-top: 1px solid var(--line);
+    font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap;
+    justify-content: space-between; gap: 10px;
+  }
+  footer.foot b { color: var(--ink-soft); font-weight: 600; }
+
+  .overview-lede { font-size: 17px; color: var(--ink); max-width: 66ch; margin: 0 0 20px; }
+
+  .metrics {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 12px; margin: 4px 0 24px;
+  }
+  .metric {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 15px 16px;
+  }
+  .metric .mv {
+    font-family: var(--font-display); font-weight: 700; font-size: 25px;
+    color: var(--primary); letter-spacing: -0.5px; font-variant-numeric: tabular-nums;
+  }
+  .metric .ml { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+
+  .prooflist { display: flex; flex-direction: column; gap: 14px; margin: 4px 0 10px; }
+  .proofcard {
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: var(--radius); padding: 18px 20px;
+  }
+  .proofcard.flagship { border-color: var(--primary); }
+  .proofcard .pc-head {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 7px;
+  }
+  .proofcard h4 {
+    font-family: var(--font-display); font-weight: 700; font-size: 17px;
+    letter-spacing: -0.2px; margin: 0; color: var(--ink);
+  }
+  .proofcard .pc-tag {
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase;
+    color: var(--primary); background: var(--primary-soft); padding: 3px 9px; border-radius: 100px;
+  }
+  .proofcard > p { font-size: 14.5px; color: var(--ink-soft); margin: 0 0 12px; line-height: 1.55; max-width: 70ch; }
+  .bridge {
+    display: flex; gap: 9px; background: var(--accent-soft);
+    border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0;
+    padding: 10px 13px; font-size: 14px; color: var(--ink); max-width: 70ch;
+  }
+  .bridge .bl { font-weight: 700; color: var(--accent); white-space: nowrap; flex-shrink: 0; }
+</style>
+</head>
+<body>
+
+
+<div class="page">
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="brandline">
+      <span class="mark">QSS</span>
+      <span class="brandtext">
+        <span class="co">Quality Sanitation Service</span>
+        <span class="tag">For Quality You Can Trust, Trust In Quality</span>
+      </span>
+    </div>
+    <h1 class="doctitle">Putting Claude&nbsp;Code to Work at QSS</h1>
+    <p class="subhead">A phased plan built around your top priority ‚Äî finding new customers from public data ‚Äî followed by the newsletter, recruiting, and the iPad field-forms app. Plus how we'd work together and what I'll need to start.</p>
+    <div class="meta">
+      <span class="chip">Prepared by <b>Brady</b></span>
+      <span class="chip">For <b>Eric Ewald</b></span>
+      <span class="chip">Updated <b>July 2026</b></span>
+      <span class="chip">Read as <b>Plain English</b> or <b>In-Depth</b></span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" aria-selected="true" data-tab="overview">Overview</button>
+    <button role="tab" aria-selected="false" data-tab="jules">What I Did for Jules</button>
+    <button role="tab" aria-selected="false" data-tab="t3">Finding Customers <span class="star">‚òÖ</span></button>
+    <button role="tab" aria-selected="false" data-tab="t4">Newsletter</button>
+    <button role="tab" aria-selected="false" data-tab="t2">Recruiting</button>
+    <button role="tab" aria-selected="false" data-tab="t1">iPad Field Forms</button>
+    <button role="tab" aria-selected="false" data-tab="work">Working Together</button>
+    <button role="tab" aria-selected="false" data-tab="needs">What I'll Need</button>
+  </nav>
+
+  <!-- OVERVIEW -->
+  <section class="panel active" id="overview" role="tabpanel">
+    <div class="eyebrow">The Plan at a Glance</div>
+    <h2>Four initiatives, built in the order that delivers value fastest</h2>
+    <p class="overview-lede">We'd start with the customer database ‚Äî your clear top priority ‚Äî then move to quick wins in the newsletter and recruiting, with the iPad app last since it's the most complex. Each initiative below has a <b>Plain English</b> view and an <b>In-Depth</b> view if you want the technical detail or to share it with Corey or Jules.</p>
+
+    <div class="phaseflow">
+      <div class="phase p1">
+        <span class="pnum">Phase 1 ¬∑ Priority</span>
+        <span class="pttl">Customer database</span>
+        <span class="psub">Surface new prospects from public data</span>
+      </div>
+      <div class="phase">
+        <span class="pnum">Phase 2 ¬∑ Quick wins</span>
+        <span class="pttl">Newsletter + Recruiting</span>
+        <span class="psub">Smaller, high-leverage builds</span>
+      </div>
+      <div class="phase">
+        <span class="pnum">Phase 3 ¬∑ Later</span>
+        <span class="pttl">iPad field forms</span>
+        <span class="psub">Most complex ‚Äî hardware in the mix</span>
+      </div>
+    </div>
+
+    <div class="cardgrid">
+      <button class="initcard is-priority" data-goto="t3">
+        <div class="ic-top"><span class="ic-phase">Phase 1</span><span class="ic-tag">Priority</span></div>
+        <h4>Finding Customers</h4>
+        <p>Watch public government data for new plants, failed inspections, and recalls ‚Äî weekly warm leads the current team would never surface.</p>
+        <span class="ic-go">Open initiative ‚Üí</span>
+      </button>
+      <button class="initcard" data-goto="t4">
+        <div class="ic-top"><span class="ic-phase">Phase 2</span></div>
+        <h4>Newsletter</h4>
+        <p>Monthly industry roundup drafted automatically, sent to customers and prospects. Low-effort marketing that keeps QSS visible.</p>
+        <span class="ic-go">Open initiative ‚Üí</span>
+      </button>
+      <button class="initcard" data-goto="t2">
+        <div class="ic-top"><span class="ic-phase">Phase 2</span></div>
+        <h4>Recruiting</h4>
+        <p>Screen and rank job candidates by fit, so you review a strong shortlist instead of a stack of r√©sum√©s.</p>
+        <span class="ic-go">Open initiative ‚Üí</span>
+      </button>
+      <button class="initcard" data-goto="t1">
+        <div class="ic-top"><span class="ic-phase">Phase 3</span></div>
+        <h4>iPad Field Forms</h4>
+        <p>25 paper forms onto iPads ‚Äî geo-stamped, timestamped, auto-filed to Dropbox, with email alerts on every submission.</p>
+        <span class="ic-go">Open initiative ‚Üí</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- WHAT I DID FOR JULES -->
+  <section class="panel" id="jules" role="tabpanel">
+    <div class="eyebrow">Track Record</div>
+    <h2>What I Built for Jules ‚Äî and How It Maps to QSS</h2>
+    <p class="lede">Over 8 weeks full-time as an intern for Jules, I built operational tools the team still uses every day. Eric ‚Äî this is the work behind the referral, and the same approach I'd bring to QSS.</p>
+
+    <div class="metrics">
+      <div class="metric"><div class="mv">8 wks</div><div class="ml">Full-time on-site</div></div>
+      <div class="metric"><div class="mv">140</div><div class="ml">App versions shipped</div></div>
+      <div class="metric"><div class="mv">Daily</div><div class="ml">In active use now</div></div>
+      <div class="metric"><div class="mv">~23,700</div><div class="ml">Parts auto-synced weekly</div></div>
+      <div class="metric"><div class="mv">30+</div><div class="ml">Marketing posts published</div></div>
+    </div>
+
+    <div class="insight">
+      <p class="il">How I work</p>
+      <p>It started on the warehouse floor picking orders. That hands-on time is where nearly every tool came from ‚Äî I found what was slow or error-prone myself, then built the fix. I'd do the same at QSS: understand how the business actually runs before building, so the tools solve real problems and the team can run them <b>without a developer</b>.</p>
+    </div>
+
+    <div class="prooflist">
+      <div class="proofcard flagship">
+        <div class="pc-head"><h4>Action Spa Warehouse App</h4><span class="pc-tag">Flagship</span></div>
+        <p>What began as a rewards tracker grew into a full warehouse operations platform ‚Äî 140 released versions, running on Railway with its own database. It bundles rewards + leaderboard, an auto-rotating closing checklist with manager review, the Box Counter, Employee of the Month voting, the Label Printer, a live picks-and-ships dashboard, push notifications, a no-login TV display, manager settings, an editable how-to guide, CSV export, and full login/admin security. Built so managers can run and change it with no code.</p>
+        <div class="bridge"><span class="bl">For QSS ‚Üí</span><span>This is the template for what I'd build you. Same <b>Claude Code + GitHub + Railway</b> stack. The customer database, newsletter, recruiting, and iPad forms would live together in one manager-runnable platform ‚Äî no developer needed to keep it going.</span></div>
+      </div>
+
+      <div class="proofcard">
+        <div class="pc-head"><h4>Label &amp; Sticker Printing</h4><span class="pc-tag">Live</span></div>
+        <p>Scan a part, set a quantity, and print a barcode label with nothing installed on the employee's device. It prints to a Zebra ZQ620 over Zebra's cloud, pulls ~23,700 part descriptions from Distribution One automatically every week, shows reference photos from the website, and tracks daily usage against the free limit.</p>
+        <div class="bridge"><span class="bl">For QSS ‚Üí</span><span>The exact mechanics your iPad forms need ‚Äî scanning, cloud printing, and auto-syncing from an outside database on a schedule. That weekly sync is the same pattern as pulling FSIS and FDA data for the customer database.</span></div>
+      </div>
+
+      <div class="proofcard">
+        <div class="pc-head"><h4>Packaging Boxes ‚Äî Reorganized + Box Counter</h4><span class="pc-tag">Floor + App</span></div>
+        <p>The back of the warehouse was a mess. I physically reorganized every box size into one line along the wall, smallest to largest, set them to be counted by strap quantity, then built the Box Counter into the app ‚Äî with a recount tab and reorder thresholds ‚Äî and wrote the crew a procedure for restocking when shipments arrive.</p>
+        <div class="bridge"><span class="bl">For QSS ‚Üí</span><span>Proof I work both the floor and the software, and always document it so the team can maintain it. I'd bring the same operational eye to your sanitation workflows.</span></div>
+      </div>
+
+      <div class="proofcard">
+        <div class="pc-head"><h4>Content &amp; Marketing</h4><span class="pc-tag">Transfers Directly</span></div>
+        <p>30+ CompanyCam posts published across multiple Google Business accounts (more queued), with analytics tracking which posts drove views and why. On the editing side: four product/marketing videos with thumbnails in CapCut, plus social graphics, logo assets, and a cover photo.</p>
+        <div class="bridge"><span class="bl">For QSS ‚Üí</span><span>Straight transfer to your monthly newsletter and the website and marketing gaps from the site audit ‚Äî I can produce the content, not just automate it.</span></div>
+      </div>
+
+      <div class="proofcard">
+        <div class="pc-head"><h4>Warehouse 5S &amp; Standard Work</h4><span class="pc-tag">Documentation</span></div>
+        <p>Built 5S packets ‚Äî standard-work guides for organizing the shipping station and standardizing the pick carts ‚Äî printed them, and shared them with the crew so there's a clear playbook for future projects.</p>
+        <div class="bridge"><span class="bl">For QSS ‚Üí</span><span>The same clear, hand-off-ready playbooks I'd write for your crew and for whoever maintains the tools after me.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TASK 3 ‚Äî CUSTOMERS (PRIORITY) -->
+  <section class="panel" id="t3" role="tabpanel">
+    <div class="eyebrow priority">Phase 1 ¬∑ Top Priority</div>
+    <h2>Finding New Customers Before Competitors Do</h2>
+    <p class="lede">Your clear number-one. The government already publishes public data on every food plant in the country ‚Äî nobody at QSS is using it. I'll build a system that watches it and surfaces the prospects your current team would never find.</p>
+
+    <div class="insight">
+      <p class="il">Why this matters most</p>
+      <p>Your current sales list is stale ‚Äî those accounts have already been worked by salespeople calling on people they already knew. The real prize is <b>novel opportunities</b>: plants that aren't obvious to the existing team, surfaced automatically the moment a signal appears.</p>
+    </div>
+
+    <div class="prio-banner"><span class="pdot"></span><span><b>Best fit for Claude Code, too:</b> the data is public record, so there's no legal gray area like the LinkedIn question in recruiting ‚Äî and it turns cold calls into warm ones.</span></div>
+
+    <div class="toggle" role="group" aria-label="Detail level">
+      <button aria-pressed="true" data-view="plain">Plain English</button>
+      <button aria-pressed="false" data-view="tech">In-Depth</button>
+    </div>
+
+    <div class="view active" data-view="plain">
+      <p>The federal government publishes public data on every food plant in the country ‚Äî meat, poultry, dairy, and more ‚Äî including location, size, and inspection history. I'll build a system that checks it every week and flags the three things that make a plant likely to need you <b>right now</b>:</p>
+      <ul class="clean signal">
+        <li><b>A brand-new plant just registered</b> near one of your service areas ‚Äî a fresh prospect before any competitor knows it exists.</li>
+        <li><b>A plant just failed an inspection or got an FDA warning letter</b> ‚Äî they're actively worried about compliance and shopping for help.</li>
+        <li><b>A plant just had a recall or contamination scare</b> ‚Äî same urgency, same opening.</li>
+      </ul>
+      <p>Every week, it produces a ready-to-call list. Each entry looks like this:</p>
+      <div class="leadcard">
+        <div class="lc-top"><span>Weekly Lead</span><span class="lc-badge">‚óè New FSIS registration</span></div>
+        <div class="lc-body">
+          <div class="lc-row"><span class="k">Plant</span><span class="v">Riverside Poultry Co.</span></div>
+          <div class="lc-row"><span class="k">Location</span><span class="v">Sugar Hill, GA</span></div>
+          <div class="lc-row"><span class="k">Signal</span><span class="v hl">Registered 3 weeks ago</span></div>
+          <div class="lc-row"><span class="k">Contact</span><span class="v">John Smith ¬∑ Plant Manager</span></div>
+          <div class="lc-row"><span class="k">Phone</span><span class="v">(xxx) xxx-xxxx</span></div>
+        </div>
+      </div>
+      <p>That means the call opens with <i>"I saw your new facility just registered with FSIS"</i> instead of a script read to a stranger. A cold call becomes a warm one.</p>
+    </div>
+
+    <div class="view" data-view="tech">
+      <h3>Data sources (all public)</h3>
+      <ul class="clean">
+        <li><b>USDA FSIS Meat, Poultry &amp; Egg Inspection Directory</b> ‚Äî a public, downloadable list of every federally inspected plant: address, plant number, activities, size. This is the core prospect list.</li>
+        <li><b>FDA openFDA API</b> ‚Äî structured access to facility registrations, recalls, and inspection observations (Form 483s / warning letters ‚Äî a direct hook into the "failed audit" pain point).</li>
+        <li><b>State permit filings + local news / press releases</b> ‚Äî catches new plant openings and expansions before they show up in federal registration data.</li>
+      </ul>
+      <h3>The pipeline, built with Claude Code</h3>
+      <ol class="steps">
+        <li><b>Scheduled pull</b> (weekly) of the FSIS directory plus the openFDA endpoints.</li>
+        <li><b>Filter</b> to QSS's target profile ‚Äî meat/poultry, dairy/beverage, packaged foods, contract manufacturing ‚Äî within your service footprint (PA, MD, CA, ON, IL, GA and nearby).</li>
+        <li><b>Signal detection</b> ‚Äî compare this week's pull to last week's to catch what's <i>new</i>: a new registration, a new warning letter, a new recall.</li>
+        <li><b>Enrichment</b> ‚Äî match each plant to a decision-maker (Plant Manager, Food Safety Manager, QA Director) with name, title, and phone via Apollo.</li>
+        <li><b>Output</b> ‚Äî a ranked, ready-to-call list dropped into a spreadsheet or straight into your CRM, each lead tagged with its specific signal.</li>
+      </ol>
+      <div class="flag"><span class="ficon ok">‚úì</span><span>Runs on a fixed schedule ‚Äî e.g. every Monday morning ‚Äî with zero manual effort, and delivers a digest by email or into the CRM. This same list is what feeds the lead-generation work in <b>Working Together</b>.</span></div>
+    </div>
+  </section>
+
+  <!-- TASK 4 ‚Äî NEWSLETTER -->
+  <section class="panel" id="t4" role="tabpanel">
+    <div class="eyebrow">Phase 2 ¬∑ Quick Win</div>
+    <h2>A Monthly Newsletter That Runs Itself</h2>
+    <p class="lede">A low-effort marketing play: pull the top industry stories each month, summarize them, and send to customers and prospects ‚Äî keeping QSS's name in front of the market.</p>
+    <div class="toggle" role="group" aria-label="Detail level">
+      <button aria-pressed="true" data-view="plain">Plain English</button>
+      <button aria-pressed="false" data-view="tech">In-Depth</button>
+    </div>
+
+    <div class="view active" data-view="plain">
+      <p>Each month, I'll have Claude gather the top food-safety and industry stories, write clean summaries, and assemble them into a newsletter ‚Äî then send it to your customers and prospects. It's purely outward-facing industry positioning, not a report on internal operations.</p>
+      <p>You or I would give it a quick read before it goes out. It's about the lowest-effort marketing you can run: a steady monthly touch that keeps QSS visible without anyone writing from scratch.</p>
+      <div class="flag"><span class="ficon ok">‚Üí</span><span>The same content can be <b>repurposed into blog posts</b> for your website ‚Äî which helps fix the search-visibility problem I found in the site audit.</span></div>
+    </div>
+
+    <div class="view" data-view="tech">
+      <p>A scheduled monthly job scrapes a curated set of top industry sources (FDA/USDA updates, trade publications), auto-summarizes the most relevant items, and drafts the issue in QSS's voice on a consistent template.</p>
+      <p>The draft is formatted to drop straight into your email tool (Mailchimp, HubSpot, etc.), with the required unsubscribe link and business address to stay compliant with email marketing law (CAN-SPAM). The recipient list spans both current customers and the prospects coming out of the customer database.</p>
+      <div class="flag warn"><span class="ficon">!</span><span>I'd keep a <b>quick human review before each send</b> ‚Äî brand and legal reasons make full auto-send the wrong call. Everything up to that point is automated.</span></div>
+    </div>
+  </section>
+
+  <!-- TASK 2 ‚Äî RECRUITING -->
+  <section class="panel" id="t2" role="tabpanel">
+    <div class="eyebrow">Phase 2</div>
+    <h2>Helping You Hire Better, Faster</h2>
+    <p class="lede">Instead of reading every r√©sum√© that comes in, you'd get a ranked shortlist of the strongest candidates ‚Äî with the reasoning behind each one.</p>
+    <div class="toggle" role="group" aria-label="Detail level">
+      <button aria-pressed="true" data-view="plain">Plain English</button>
+      <button aria-pressed="false" data-view="tech">In-Depth</button>
+    </div>
+
+    <div class="view active" data-view="plain">
+      <p>Instead of you or a site manager reading through every r√©sum√©, I'll set up a system with Claude that screens and ranks candidates automatically ‚Äî weighing food-safety experience, relevant certifications, and how close they live to the plant that's hiring.</p>
+      <p>You'd get a short list of your strongest 5‚Äì10 candidates, each with a note on <b>why</b> it ranked where it did ‚Äî instead of a stack of 50 r√©sum√©s. You still make every final call; this just cuts the time it takes to get to a decision.</p>
+    </div>
+
+    <div class="view" data-view="tech">
+      <div class="flag warn"><span class="ficon">!</span><span><b>One flag up front:</b> pulling profile data directly off LinkedIn without going through their official tools risks an account ban or legal exposure. So we source candidates through a legitimate channel instead ‚Äî LinkedIn Recruiter / Sales Navigator exports, or Apollo.io.</span></div>
+      <p>From there, Claude Code ingests the candidate list (a CSV export), parses each one's experience, certifications, and location against criteria we define together, and outputs a scored, ranked shortlist with reasoning per candidate.</p>
+      <p class="note">Optionally, it can draft a first-touch outreach message for the top candidates ‚Äî which you or I would review before anything is sent.</p>
+      <div class="flag"><span class="ficon ok">‚Üí</span><span>This one needs your sign-off on <b>which sourcing tool</b> we use before I automate anything around it.</span></div>
+    </div>
+  </section>
+
+  <!-- TASK 1 ‚Äî IPAD FORMS -->
+  <section class="panel" id="t1" role="tabpanel">
+    <div class="eyebrow">Phase 3 ¬∑ Most Complex</div>
+    <h2>Digitizing Your 25 Field Forms</h2>
+    <p class="lede">Move your daily, weekly, and monthly forms off paper and onto iPads ‚Äî geo-stamped, timestamped, auto-filed to Dropbox, with an email alert on every submission. Saved for last because it's the most involved, hardware included.</p>
+    <div class="toggle" role="group" aria-label="Detail level">
+      <button aria-pressed="true" data-view="plain">Plain English</button>
+      <button aria-pressed="false" data-view="tech">In-Depth</button>
+    </div>
+
+    <div class="view active" data-view="plain">
+      <p>Right now your field managers fill out paper forms, and someone files them into Dropbox by hand. Instead, they'd fill out the same forms on an iPad, and each submission handles itself:</p>
+      <ul class="clean">
+        <li><b>Location + time stamped automatically</b> ‚Äî every form records where and when it was completed.</li>
+        <li><b>Auto-saved to Dropbox</b>, sorted by location and form type ‚Äî no manual filing.</li>
+        <li><b>Email notification on submission</b> ‚Äî you know the moment a form comes in.</li>
+      </ul>
+      <p>If a manager is somewhere with no signal ‚Äî common on a plant floor ‚Äî the form still works offline and syncs once they're back in range.</p>
+      <div class="flag warn"><span class="ficon">!</span><span><b>The honest part:</b> the hardware is real work ‚Äî ruggedized iPads that hold up to factory heat and humidity, plus daily charging discipline so a device is never dead mid-shift. That's exactly why this one is phased last.</span></div>
+    </div>
+
+    <div class="view" data-view="tech">
+      <p>Built as a web app on the same stack as everything else ‚Äî Claude Code + GitHub + Railway ‚Äî so it runs in the iPad's browser with no App Store overhead, and updates ship instantly.</p>
+      <h3>What each submission captures</h3>
+      <ul class="clean">
+        <li><b>GPS location stamp + timestamp</b> written automatically on submit.</li>
+        <li><b>Auto-file to Dropbox</b> into a folder scheme keyed by location and form type, mirroring how you organize today.</li>
+        <li><b>Auto-email notification</b> to the right person on every submission.</li>
+        <li><b>Offline-first (PWA)</b> ‚Äî forms complete without signal and sync when connectivity returns.</li>
+        <li><b>Audit-ready PDF exports</b> that match your current paper layout.</li>
+      </ul>
+      <h3>The part that isn't software</h3>
+      <p class="note">Ruggedized iPads rated for heat and humidity, protective cases, and a charging routine (docking/labeling per device) so nothing dies mid-shift. Worth piloting on 3‚Äì5 of the most-used forms before converting all 25 ‚Äî which is another reason it comes after the earlier phases.</p>
+    </div>
+  </section>
+
+  <!-- WORKING TOGETHER -->
+  <section class="panel" id="work" role="tabpanel">
+    <div class="eyebrow">The Engagement</div>
+    <h2>How We'd Work Together</h2>
+    <p class="lede">Project-based, built in phases, on a lightweight stack ‚Äî starting with the priority that matters most to you.</p>
+
+    <h3 style="margin-top:8px">Build order</h3>
+    <div class="phaseflow">
+      <div class="phase p1">
+        <span class="pnum">Phase 1</span>
+        <span class="pttl">Customer database</span>
+        <span class="psub">Your top priority ‚Äî build first</span>
+      </div>
+      <div class="phase">
+        <span class="pnum">Phase 2</span>
+        <span class="pttl">Newsletter + Recruiting</span>
+        <span class="psub">Smaller, high-leverage wins</span>
+      </div>
+      <div class="phase">
+        <span class="pnum">Phase 3</span>
+        <span class="pttl">iPad field forms</span>
+        <span class="psub">Most complex ‚Äî comes later</span>
+      </div>
+    </div>
+
+    <h3>Engagement model</h3>
+    <ul class="clean">
+      <li><b>Project-based, not hourly</b> ‚Äî scoped per initiative, with room to pivot between them as the value of each becomes clear. We'd nail down specifics on the next call.</li>
+      <li><b>Start date:</b> available from <b>July 13</b>.</li>
+    </ul>
+
+    <h3>Tech stack</h3>
+    <div class="flag"><span class="ficon ok">‚úì</span><span>Everything runs as a web app on <b>Claude Code + GitHub + Railway</b> ‚Äî no App Store overhead, works on any iPad through the browser, lower cost, and updates ship instantly.</span></div>
+
+    <h3>Optional: lead-generation add-on</h3>
+    <p>Alongside the AI work ‚Äî roughly a quarter of my time ‚Äî I'd take the prospect lists the customer database produces and work them by cold call: generate and qualify the leads, then hand them to an industry expert to close, with commission if an account lands. This only kicks in <b>once the database is producing a solid list</b> to work from.</p>
+
+    <h3>Next steps</h3>
+    <ol class="steps">
+      <li><b>Eric</b> ‚Äî reach out to Jules about Claude account options and privacy setup (Jules knows the account types and privacy regimes well).</li>
+      <li><b>Brady</b> ‚Äî text you to schedule a follow-up call next week.</li>
+      <li><b>Together</b> ‚Äî finalize project structure and start date once you've looked into the account options.</li>
+    </ol>
+  </section>
+
+  <!-- NEEDS -->
+  <section class="panel" id="needs" role="tabpanel">
+    <div class="eyebrow">To Get Started</div>
+    <h2>What I'll Need From You</h2>
+    <p class="lede">A short list to get Phase 1 moving. The first items are the essentials; the last two are optional but sharpen everything I build.</p>
+    <div class="needgrid">
+      <div class="need">
+        <span class="nchk">‚úì</span>
+        <div>
+          <p class="nlabel">A Claude account <span class="opt-tag">Eric + Jules</span></p>
+          <p class="nwhy">This is ongoing build work over several weeks, so we want a plan that won't hit usage limits mid-project. You're already looking into account types and privacy options with Jules ‚Äî that conversation covers this.</p>
+        </div>
+      </div>
+      <div class="need">
+        <span class="nchk">‚úì</span>
+        <div>
+          <p class="nlabel">A company email</p>
+          <p class="nwhy">So the tools I set up run under QSS's name, not a personal account ‚Äî and so the newsletter sends from a real company domain, which lands in inboxes far better than a generic address.</p>
+        </div>
+      </div>
+      <div class="need">
+        <span class="nchk">‚úì</span>
+        <div>
+          <p class="nlabel">Your target profile for leads</p>
+          <p class="nwhy">A short description of your best-fit plants ‚Äî industries, plant size, and the regions to prioritize ‚Äî so Phase 1 surfaces prospects that look like your strongest accounts, not just any food plant.</p>
+        </div>
+      </div>
+      <div class="need">
+        <span class="nchk">‚úì</span>
+        <div>
+          <p class="nlabel">Access to your CRM <span class="opt-tag">or tell me what you use</span></p>
+          <p class="nwhy">The weekly lead lists are only useful if they land somewhere you and the sales team actually work from. If there isn't one yet, HubSpot's free tier is a strong fit and I can set it up.</p>
+        </div>
+      </div>
+      <div class="need">
+        <span class="nchk">‚úì</span>
+        <div>
+          <p class="nlabel">A few newsletters you like reading</p>
+          <p class="nwhy">Forward a couple of industry newsletters you enjoy, plus the sources you'd want summarized. It gives me a model for tone and structure, and a starting list of links to pull from each month.</p>
+        </div>
+      </div>
+      <div class="need optional">
+        <span class="nchk">+</span>
+        <div>
+          <p class="nlabel">Your history of outreach emails <span class="opt-tag">Optional</span></p>
+          <p class="nwhy">Helps me match QSS's voice and avoid re-contacting people the team has already reached. Useful once we're drafting outreach and the newsletter.</p>
+        </div>
+      </div>
+      <div class="need optional">
+        <span class="nchk">+</span>
+        <div>
+          <p class="nlabel">Copies of your 25 paper forms <span class="opt-tag">Optional ¬∑ Phase 3</span></p>
+          <p class="nwhy">Photos or scans. Not needed until we get to the iPad app, but I can't design the digital versions without seeing the actual layout and fields.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <span><b>Quality Sanitation Service</b> ¬∑ Claude Code implementation plan</span>
+    <span>Prepared by Brady ¬∑ For our follow-up call next week</span>
+  </footer>
+
+</div>
+</div>
+
+<script>
+  (function () {
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('nav.tabs button'));
+    var panels = Array.prototype.slice.call(document.querySelectorAll('.panel'));
+    function show(id) {
+      tabs.forEach(function (t) { t.setAttribute('aria-selected', t.dataset.tab === id ? 'true' : 'false'); });
+      panels.forEach(function (p) { p.classList.toggle('active', p.id === id); });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    tabs.forEach(function (t) { t.addEventListener('click', function () { show(t.dataset.tab); }); });
+    document.querySelectorAll('[data-goto]').forEach(function (c) {
+      c.addEventListener('click', function () { show(c.dataset.goto); });
+    });
+    document.querySelectorAll('.toggle').forEach(function (group) {
+      var btns = Array.prototype.slice.call(group.querySelectorAll('button'));
+      var panel = group.closest('.panel');
+      btns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          btns.forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+          panel.querySelectorAll('.view').forEach(function (v) {
+            v.classList.toggle('active', v.dataset.view === b.dataset.view);
+          });
+        });
+      });
+    });
+  })();
+</script>
+</body>
+</html>
